@@ -1,0 +1,60 @@
+import javax.swing.*;
+import java.awt.*;
+import java.sql.*;
+
+public class BookingConfirmation extends JFrame {
+    private static final String DB_URL = "jdbc:sqlite:bookmylab.db";
+
+    public BookingConfirmation(String message) {
+        setTitle("📢 Booking Confirmation");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(400, 200);
+        setLocationRelativeTo(null);
+
+        logBooking(message); // Save booking to database
+
+        JPanel panel = new JPanel(new BorderLayout());
+        JLabel msgLabel = new JLabel("<html><center>" + message + "</center></html>", JLabel.CENTER);
+        msgLabel.setFont(new Font("Segoe UI Emoji", Font.BOLD, 14));
+        panel.add(msgLabel, BorderLayout.CENTER);
+
+        JButton backButton = new JButton("🔙 Back to Dashboard");
+        backButton.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        backButton.setBackground(new Color(0, 100, 0));
+        backButton.setForeground(Color.WHITE);
+        backButton.setFocusPainted(false);
+        backButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+        panel.add(backButton, BorderLayout.SOUTH);
+
+        backButton.addActionListener(e -> {
+            dispose();
+            new ResearcherDashboard();
+        });
+
+        add(panel);
+        setVisible(true);
+    }
+
+    private void logBooking(String message) {
+        try (Connection conn = DriverManager.getConnection(DB_URL)) {
+            Statement stmt = conn.createStatement();
+            // Create table if it does not exist
+            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS bookings (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "message TEXT NOT NULL," +
+                    "timestamp DATETIME DEFAULT CURRENT_TIMESTAMP" +
+                    ")");
+            stmt.close();
+
+            String query = "INSERT INTO bookings (message) VALUES (?)";
+            PreparedStatement pstmt = conn.prepareStatement(query);
+            pstmt.setString(1, message);
+            pstmt.executeUpdate();
+            pstmt.close();
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}
