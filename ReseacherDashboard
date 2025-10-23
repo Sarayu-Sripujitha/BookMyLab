@@ -1,0 +1,161 @@
+import javax.swing.*;
+import java.awt.*;
+import java.sql.*;
+
+public class ResearcherDashboard extends JFrame {
+    JComboBox<String> instrumentBox;
+    JTextField dateField, timeField;
+    private static final String DB_URL = "jdbc:sqlite:bookmylab.db";
+
+    public ResearcherDashboard() {
+        setTitle("🔬 Researcher Dashboard 🧪");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(900, 600);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+
+        Font emojiFontLarge = new Font("Segoe UI Emoji", Font.BOLD, 26);
+        Font emojiFontMedium = new Font("Segoe UI Emoji", Font.PLAIN, 16);
+        Font emojiFontButton = new Font("Segoe UI Emoji", Font.BOLD, 18);
+
+        JPanel background = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                GradientPaint gp = new GradientPaint(0, 0, new Color(0, 77, 64),
+                        getWidth(), getHeight(), new Color(38, 166, 154));
+                g2d.setPaint(gp);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        background.setLayout(new GridBagLayout());
+
+        JPanel card = new JPanel(new GridBagLayout());
+        card.setPreferredSize(new Dimension(500, 450));
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(200, 200, 200), 1, true),
+                BorderFactory.createEmptyBorder(40, 40, 40, 40)
+        ));
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(15, 10, 15, 10);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        JLabel title = new JLabel("🧑‍🔬 Researcher Dashboard", JLabel.CENTER);
+        title.setFont(emojiFontLarge);
+        title.setForeground(new Color(0, 100, 0));
+        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
+        card.add(title, gbc);
+
+        gbc.gridwidth = 1;
+        gbc.gridy++;
+
+        card.add(new JLabel("🔧 Select Instrument:"), gbc);
+        instrumentBox = new JComboBox<>(new String[]{"Microscope", "Spectrometer", "Mass Spec"});
+        instrumentBox.setFont(emojiFontMedium);
+        gbc.gridx = 1;
+        card.add(instrumentBox, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy++;
+        card.add(new JLabel("📅 Select Date (YYYY-MM-DD):"), gbc);
+        dateField = new JTextField();
+        dateField.setFont(emojiFontMedium);
+        gbc.gridx = 1;
+        card.add(dateField, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy++;
+        card.add(new JLabel("⏰ Select Time (HH:MM):"), gbc);
+        timeField = new JTextField();
+        timeField.setFont(emojiFontMedium);
+        gbc.gridx = 1;
+        card.add(timeField, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy++;
+        gbc.gridwidth = 2;
+        JButton bookButton = new JButton("📌 Book Slot");
+        bookButton.setFont(emojiFontButton);
+        bookButton.setBackground(new Color(0, 100, 0));
+        bookButton.setForeground(Color.WHITE);
+        bookButton.setFocusPainted(false);
+        bookButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        card.add(bookButton, gbc);
+
+        gbc.gridy++;
+        JButton historyButton = new JButton("📜 View Booking History");
+        historyButton.setFont(emojiFontButton);
+        historyButton.setBackground(new Color(60, 179, 113));
+        historyButton.setForeground(Color.WHITE);
+        historyButton.setFocusPainted(false);
+        historyButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        card.add(historyButton, gbc);
+
+        background.add(card);
+        add(background);
+        setVisible(true);
+
+        createBookingTable();
+
+        bookButton.addActionListener(e -> {
+            String instrument = (String) instrumentBox.getSelectedItem();
+            String date = dateField.getText();
+            String time = timeField.getText();
+            boolean slotAvailable = Math.random() > 0.5;
+
+            if (slotAvailable) {
+                saveBooking("✅ Booking Confirmed for " + instrument + " on " + date + " at " + time);
+                dispose();
+                new BookingConfirmation("✅ Booking Confirmed for " + instrument + " on " + date + " at " + time);
+            } else {
+                String suggestedTime = suggestAlternate(time);
+                saveBooking("❌ Slot Unavailable! Suggested alternate: " + date + " at " + suggestedTime);
+                dispose();
+                new BookingConfirmation("❌ Slot Unavailable!<br>Suggested alternate: " + date + " at " + suggestedTime);
+            }
+        });
+
+        historyButton.addActionListener(e -> new BookingHistoryUI());
+    }
+
+    private String suggestAlternate(String time) {
+        try {
+            String[] parts = time.split(":");
+            int hour = Integer.parseInt(parts[0]);
+            int minute = Integer.parseInt(parts[1]);
+            hour = (hour + 1) % 24;
+            return String.format("%02d:%02d", hour, minute);
+        } catch (Exception e) {
+            return "Next Available Slot";
+        }
+    }
+
+    private void createBookingTable() {
+        try (Connection conn = DriverManager.getConnection(DB_URL)) {
+            Statement stmt = conn.createStatement();
+            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS bookings (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "message TEXT NOT NULL," +
+                    "timestamp DATETIME DEFAULT CURRENT_TIMESTAMP" +
+                    ")");
+            stmt.close();
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void saveBooking(String message) {
+        try (Connection conn = DriverManager.getConnection(DB_URL)) {
+            String query = "INSERT INTO bookings (message) VALUES (?)";
+            PreparedStatement pstmt = conn.prepareStatement(query);
+            pstmt.setString(1, message);
+            pstmt.executeUpdate();
+            pstmt.close();
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}
